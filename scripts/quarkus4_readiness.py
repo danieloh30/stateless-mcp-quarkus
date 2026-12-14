@@ -141,8 +141,7 @@ def main():
     (output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     summary = (f"## Quarkus 4 MCP compatibility: {report['status'].upper()}\n\n"
                "Both module suites and packaging must pass. "
-               "This probe checks the pinned MCP extension in a temporary copy. "
-               "no dependencies are updated or merged automatically.\n\n"
+               "This probe checks the pinned MCP extension in a temporary copy.\n\n"
                f"```json\n{json.dumps(report, indent=2)}\n```\n\n"
                "Download the artifact for candidate POMs, Maven logs and JUnit reports.\n")
     (output / "summary.md").write_text(summary)
