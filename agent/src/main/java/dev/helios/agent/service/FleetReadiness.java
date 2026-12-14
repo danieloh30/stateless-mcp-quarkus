@@ -1,6 +1,6 @@
 package dev.helios.agent.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -20,7 +20,7 @@ public class FleetReadiness {
     public record Ready(Integer count, String source) {}
 
     private static final Path SA = Path.of("/var/run/secrets/kubernetes.io/serviceaccount");
-    @Inject ObjectMapper mapper;
+    @Inject JsonMapper mapper;
     private volatile HttpClient client;
 
     public Ready read(String hosts) {

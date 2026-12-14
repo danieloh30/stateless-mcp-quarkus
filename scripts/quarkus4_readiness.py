@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Probe released candidates in a temporary copy, preserving the Quarkus 3 baseline."""
+"""Probe released Quarkus 4 candidates against the MCP dependency pinned by the checkout."""
 import argparse
 from datetime import datetime, timezone
 import json
@@ -34,13 +34,16 @@ def releases(path, read):
             .findall("./versioning/versions/version") if v.text and STABLE.fullmatch(v.text)}
 
 
-def resolve_versions(read=fetch):
+def resolve_versions(mcp_pom, read=fetch):
     # Both platform BOMs and the Maven plugin share a version in this project.
     candidates = releases("io/quarkus/platform/quarkus-bom", read)
     candidates &= releases("io/quarkus/platform/quarkus-langchain4j-bom", read)
     candidates &= releases("io/quarkus/platform/quarkus-maven-plugin", read)
     quarkus = max((v for v in candidates if v.startswith("4.")), key=version_key)
-    mcp = max(releases("io/quarkiverse/mcp/quarkus-mcp-server-http", read), key=version_key)
+    mcp = ET.fromstring(mcp_pom).findtext(
+        "{*}dependencies/{*}dependency[{*}artifactId='quarkus-mcp-server-http']/{*}version")
+    if not mcp:
+        raise ValueError("The MCP server POM must pin an HTTP extension version")
     return {"quarkus": quarkus, "mcp_server": mcp}
 
 
@@ -65,10 +68,6 @@ def prepare(source, candidate, versions, output):
     parent.write_text(replace_once(parent.read_text(),
                       r"(<quarkus\.platform\.version>)[^<]+(</quarkus\.platform\.version>)",
                       versions["quarkus"]))
-    server = candidate / "mcp-server/pom.xml"
-    server.write_text(replace_once(server.read_text(),
-                      r"(<artifactId>quarkus-mcp-server-http</artifactId>\s*<version>)[^<]+(</version>)",
-                      versions["mcp_server"]))
     for name in ("pom.xml", "mcp-server/pom.xml", "agent/pom.xml"):
         destination = output / "candidate" / name
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -112,7 +111,6 @@ def classify(code, log, evidence):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--allow-known-blocker", action="store_true")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -120,7 +118,7 @@ def main():
     report = {"status": "error", "checked_at": datetime.now(timezone.utc).isoformat(),
               "commit": os.environ.get("GITHUB_SHA", "local working tree")}
     try:
-        report["versions"] = resolve_versions()
+        report["versions"] = resolve_versions((source / "mcp-server/pom.xml").read_text())
         with tempfile.TemporaryDirectory(prefix="quarkus4-readiness-") as directory:
             candidate = Path(directory) / "candidate"
             prepare(source, candidate, report["versions"], output)
@@ -142,8 +140,8 @@ def main():
         report["error"] = f"{type(failure).__name__}: {failure}"
     (output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     summary = (f"## Quarkus 4 MCP compatibility: {report['status'].upper()}\n\n"
-               "Both module suites and packaging must pass before reviewing the Dependabot restriction. "
-               "This probe changes only a temporary copy. Application migration may still be required; "
+               "Both module suites and packaging must pass. "
+               "This probe checks the pinned MCP extension in a temporary copy. "
                "no dependencies are updated or merged automatically.\n\n"
                f"```json\n{json.dumps(report, indent=2)}\n```\n\n"
                "Download the artifact for candidate POMs, Maven logs and JUnit reports.\n")
@@ -152,8 +150,7 @@ def main():
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as target:
             target.write(summary)
     print(summary)
-    return 0 if report["status"] == "compatible" or (
-        args.allow_known_blocker and report["status"] == "blocked") else 1
+    return 0 if report["status"] == "compatible" else 1
 
 
 if __name__ == "__main__":
