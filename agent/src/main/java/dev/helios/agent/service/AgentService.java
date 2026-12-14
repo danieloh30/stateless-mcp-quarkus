@@ -1,6 +1,6 @@
 package dev.helios.agent.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
@@ -30,7 +30,7 @@ public class AgentService {
     @McpClientName("fleet")
     McpClient fleet;
 
-    @Inject ObjectMapper mapper;
+    @Inject JsonMapper mapper;
 
     /** Live tool catalog, discovered from the fleet via MCP {@code tools/list}. */
     public List<Map<String, Object>> catalog() {

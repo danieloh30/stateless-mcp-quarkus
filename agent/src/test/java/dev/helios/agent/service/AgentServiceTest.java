@@ -2,7 +2,7 @@ package dev.helios.agent.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import dev.langchain4j.exception.ToolExecutionException;
 import dev.langchain4j.mcp.client.McpClient;
@@ -17,7 +17,7 @@ import java.util.Map;
 class AgentServiceTest {
     private AgentService service(Object outcome) {
         var service = new AgentService();
-        service.mapper = new ObjectMapper();
+        service.mapper = new JsonMapper();
         service.fleet =
                 (McpClient)
                         Proxy.newProxyInstance(

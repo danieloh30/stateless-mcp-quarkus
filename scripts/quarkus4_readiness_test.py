@@ -12,18 +12,20 @@ def metadata(*versions):
 
 
 class ReadinessTest(unittest.TestCase):
-    def test_selects_newest_stable_stack_with_all_platform_artifacts(self):
+    def test_selects_newest_stable_platform_with_pinned_mcp(self):
         def read(path):
-            if "quarkiverse/mcp" in path:
-                return metadata("2.9.0", "2.10.0", "3.0.0.CR1")
             if "langchain4j" in path:
                 return metadata("3.40.1.2", "4.0.1", "4.0.2")
             return metadata("3.40.1.2", "4.0.1", "4.0.2", "4.1.0.CR1", "4.0.3")
-        self.assertEqual(monitor.resolve_versions(read), {"quarkus": "4.0.2", "mcp_server": "2.10.0"})
+        pom = """<project xmlns="http://maven.apache.org/POM/4.0.0"><dependencies><dependency>
+            <artifactId>quarkus-mcp-server-http</artifactId><version>3.0.0.Alpha1</version>
+            </dependency></dependencies></project>"""
+        self.assertEqual(monitor.resolve_versions(pom, read),
+                         {"quarkus": "4.0.2", "mcp_server": "3.0.0.Alpha1"})
 
     def test_missing_quarkus4_release_fails(self):
         with self.assertRaises(ValueError):
-            monitor.resolve_versions(lambda _: metadata("3.40.1.2"))
+            monitor.resolve_versions("<project/>", lambda _: metadata("3.40.1.2"))
 
     def test_candidate_preserves_sources_and_excludes_stale_reports(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -43,10 +45,11 @@ class ReadinessTest(unittest.TestCase):
             output = root / "report"
             output.mkdir()
             candidate = root / "candidate"
-            monitor.prepare(source, candidate, {"quarkus": "4.0.1", "mcp_server": "2.2.0"}, output)
+            monitor.prepare(source, candidate, {"quarkus": "4.0.1", "mcp_server": "2.1.0"}, output)
             self.assertIn("3.40.1.2", (source / "pom.xml").read_text())
             self.assertIn("4.0.1", (candidate / "pom.xml").read_text())
-            self.assertIn("2.2.0", (candidate / "mcp-server/pom.xml").read_text())
+            self.assertEqual((source / "mcp-server/pom.xml").read_text(),
+                             (candidate / "mcp-server/pom.xml").read_text())
             self.assertFalse((candidate / "mcp-server/target").exists())
             self.assertFalse((candidate / "agent/.env").exists())
             with self.assertRaises(ValueError):
